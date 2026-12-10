@@ -1,0 +1,149 @@
+// Segmented array: a linked list of contiguous segments.
+//
+// Configuration:
+//   SEGMENT_INIT_CAPACITY                           u32
+//
+// SegmentedArrayDefine(Name, T)
+// void SegmentedArrayInit(segmented_array *SA)
+// void SegmentedArrayPush(segmented_array *SA, arena *A, element Value)
+// void SegmentedArrayPushN(segmented_array *SA, arena *A, const element *Ptr, u32 Count)
+// void SegmentedArrayPushArray(segmented_array *SA, arena *A, array *Arr)
+// void SegmentedArrayAt(segmented_array *SA, u32 Index, element *Out)
+//      SegmentedArrayForEach(segmented_array *SA, It)          It: element *
+// void SegmentedArrayFlatten(segmented_array *SA, arena *A, array *Out)
+
+#ifndef SEGMENTED_ARRAY_H
+#define SEGMENTED_ARRAY_H
+
+#include <assert.h>
+#include <stddef.h>
+#include <string.h>
+
+#include "arena.h"
+#include "types.h"
+
+#ifndef SEGMENT_INIT_CAPACITY
+#define SEGMENT_INIT_CAPACITY 8
+#endif
+
+#define SegmentedArrayDefine(Name, T)          \
+    typedef struct Name##_node Name##_node;    \
+    struct Name##_node {                       \
+        Name##_node *Next;                     \
+        u32 Size;                              \
+        u32 Capacity;                          \
+        T Items[];                             \
+    };                                         \
+    typedef struct {                           \
+        Name##_node *Head;                     \
+        Name##_node *Tail;                     \
+        u32 Size;                              \
+    } Name
+
+#define SegmentedArrayInit(SA)                                                  \
+    do {                                                                        \
+        __typeof__(SA) SegArr_SA = (SA);                                        \
+        SegArr_SA->Head = NULL;                                                 \
+        SegArr_SA->Tail = NULL;                                                 \
+        SegArr_SA->Size = 0;                                                    \
+    } while (0)
+
+#define SegmentedArray__Grow(SA, A, MinCapacity)                                \
+    do {                                                                        \
+        __typeof__(SA) SegArr_GSA = (SA);                                       \
+        u32 SegArr_GMin = (MinCapacity);                                        \
+        u32 SegArr_GCap = SegArr_GSA->Tail ? SegArr_GSA->Tail->Capacity << 1    \
+                                           : SEGMENT_INIT_CAPACITY;             \
+        if (SegArr_GCap < SegArr_GMin) SegArr_GCap = SegArr_GMin;               \
+        __typeof__(SegArr_GSA->Head) SegArr_GN =                                \
+            (__typeof__(SegArr_GSA->Head))ArenaAllocBytesWithAlignment(         \
+                (A),                                                            \
+                sizeof(*SegArr_GN) + SegArr_GCap * sizeof(SegArr_GN->Items[0]), \
+                _Alignof(__typeof__(*SegArr_GN)));                              \
+        SegArr_GN->Next = NULL;                                                 \
+        SegArr_GN->Size = 0;                                                    \
+        SegArr_GN->Capacity = SegArr_GCap;                                      \
+        if (SegArr_GSA->Tail)                                                   \
+            SegArr_GSA->Tail->Next = SegArr_GN;                                 \
+        else                                                                    \
+            SegArr_GSA->Head = SegArr_GN;                                       \
+        SegArr_GSA->Tail = SegArr_GN;                                           \
+    } while (0)
+
+#define SegmentedArrayPush(SA, A, Value)                                        \
+    do {                                                                        \
+        __typeof__(SA) SegArr_SA = (SA);                                        \
+        __typeof__(SegArr_SA->Head->Items[0]) SegArr_V = (Value);               \
+        if (!SegArr_SA->Tail || SegArr_SA->Tail->Size == SegArr_SA->Tail->Capacity) \
+            SegmentedArray__Grow(SegArr_SA, A, 1);                              \
+        SegArr_SA->Tail->Items[SegArr_SA->Tail->Size++] = SegArr_V;             \
+        ++SegArr_SA->Size;                                                      \
+    } while (0)
+
+#define SegmentedArrayPushN(SA, A, Ptr, Count)                                  \
+    do {                                                                        \
+        __typeof__(SA) SegArr_SA = (SA);                                        \
+        const __typeof__(SegArr_SA->Head->Items[0]) *SegArr_Src = (Ptr);        \
+        u32 SegArr_Left = (Count);                                              \
+        u32 SegArr_Room = SegArr_SA->Tail                                       \
+                              ? SegArr_SA->Tail->Capacity - SegArr_SA->Tail->Size \
+                              : 0;                                              \
+        u32 SegArr_First = SegArr_Left < SegArr_Room ? SegArr_Left : SegArr_Room; \
+        if (SegArr_First) {                                                     \
+            memcpy(SegArr_SA->Tail->Items + SegArr_SA->Tail->Size, SegArr_Src,  \
+                   SegArr_First * sizeof(*SegArr_Src));                         \
+            SegArr_SA->Tail->Size += SegArr_First;                              \
+        }                                                                       \
+        if (SegArr_Left > SegArr_First) {                                       \
+            u32 SegArr_Rest = SegArr_Left - SegArr_First;                       \
+            SegmentedArray__Grow(SegArr_SA, A, SegArr_Rest);                    \
+            memcpy(SegArr_SA->Tail->Items, SegArr_Src + SegArr_First,           \
+                   SegArr_Rest * sizeof(*SegArr_Src));                          \
+            SegArr_SA->Tail->Size = SegArr_Rest;                                \
+        }                                                                       \
+        SegArr_SA->Size += SegArr_Left;                                         \
+    } while (0)
+
+#define SegmentedArrayPushArray(SA, A, Arr)                                     \
+    do {                                                                        \
+        __typeof__(Arr) SegArr_Arr = (Arr);                                     \
+        SegmentedArrayPushN(SA, A, SegArr_Arr->Items, SegArr_Arr->Size);        \
+    } while (0)
+
+#define SegmentedArrayAt(SA, Index, Out)                                 \
+    do {                                                                 \
+        __typeof__(SA) SegArr_SA = (SA);                                 \
+        u32 SegArr_I = (Index);                                          \
+        assert(SegArr_I < SegArr_SA->Size && "Index out of bounds");     \
+        __typeof__(SegArr_SA->Head) SegArr_N = SegArr_SA->Head;          \
+        while (SegArr_I >= SegArr_N->Size) {                             \
+            SegArr_I -= SegArr_N->Size;                                  \
+            SegArr_N = SegArr_N->Next;                                   \
+        }                                                                \
+        (Out) = &SegArr_N->Items[SegArr_I];                              \
+    } while (0)
+
+#define SegmentedArrayForEach(SA, It)                                          \
+    for (__typeof__((SA)->Head) It##_Node = (SA)->Head; It##_Node;              \
+         It##_Node = It##_Node->Next)                                          \
+        for (__typeof__(It##_Node->Items[0]) *It = It##_Node->Items;           \
+             It < It##_Node->Items + It##_Node->Size; ++It)
+
+#define SegmentedArrayFlatten(SA, A, Out)                                       \
+    do {                                                                        \
+        __typeof__(SA) SegArr_SA = (SA);                                        \
+        __typeof__(Out) SegArr_Out = (Out);                                     \
+        __typeof__(SegArr_SA->Head->Items[0]) *SegArr_Items = ArenaAllocArray(  \
+            (A), __typeof__(SegArr_SA->Head->Items[0]), SegArr_SA->Size);       \
+        u32 SegArr_Pos = 0;                                                     \
+        for (__typeof__(SegArr_SA->Head) SegArr_N = SegArr_SA->Head; SegArr_N;  \
+             SegArr_N = SegArr_N->Next) {                                       \
+            memcpy(SegArr_Items + SegArr_Pos, SegArr_N->Items,                  \
+                   SegArr_N->Size * sizeof(SegArr_N->Items[0]));                \
+            SegArr_Pos += SegArr_N->Size;                                       \
+        }                                                                       \
+        SegArr_Out->Items = SegArr_Items;                                       \
+        SegArr_Out->Size = SegArr_SA->Size;                                     \
+    } while (0)
+
+#endif  // SEGMENTED_ARRAY_H
