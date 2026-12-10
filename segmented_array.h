@@ -9,6 +9,7 @@
 // void SegmentedArrayPushN(segmented_array *SA, arena *A, const element *Ptr, u32 Count)
 // void SegmentedArrayPushArray(segmented_array *SA, arena *A, array *Arr)
 // void SegmentedArrayAt(segmented_array *SA, u32 Index, element *Out)
+// void SegmentedArrayDeleteSwap(segmented_array *SA, u32 Index)
 //      SegmentedArrayForEach(segmented_array *SA, It)          It: element *
 // void SegmentedArrayFlatten(segmented_array *SA, arena *A, array *Out)
 
@@ -30,6 +31,7 @@
     typedef struct Name##_node Name##_node;    \
     struct Name##_node {                       \
         Name##_node *Next;                     \
+        Name##_node *Prev;                     \
         u32 Size;                              \
         u32 Capacity;                          \
         T Items[];                             \
@@ -56,17 +58,25 @@
                                            : SEGMENT_INIT_CAPACITY;             \
         if (SegArr_GCap < SegArr_GMin) SegArr_GCap = SegArr_GMin;               \
         __typeof__(SegArr_GSA->Head) SegArr_GN =                                \
-            (__typeof__(SegArr_GSA->Head))ArenaAllocBytesWithAlignment(         \
+            SegArr_GSA->Tail ? SegArr_GSA->Tail->Next : NULL;                   \
+        if (SegArr_GN && SegArr_GN->Capacity >= SegArr_GMin) {                  \
+            SegArr_GN->Size = 0;                                                \
+        } else {                                                                \
+            __typeof__(SegArr_GSA->Head) SegArr_GSpare = SegArr_GN;             \
+            SegArr_GN = (__typeof__(SegArr_GSA->Head))ArenaAllocBytesWithAlignment( \
                 (A),                                                            \
                 sizeof(*SegArr_GN) + SegArr_GCap * sizeof(SegArr_GN->Items[0]), \
                 _Alignof(__typeof__(*SegArr_GN)));                              \
-        SegArr_GN->Next = NULL;                                                 \
-        SegArr_GN->Size = 0;                                                    \
-        SegArr_GN->Capacity = SegArr_GCap;                                      \
-        if (SegArr_GSA->Tail)                                                   \
-            SegArr_GSA->Tail->Next = SegArr_GN;                                 \
-        else                                                                    \
-            SegArr_GSA->Head = SegArr_GN;                                       \
+            SegArr_GN->Next = SegArr_GSpare;                                    \
+            SegArr_GN->Prev = SegArr_GSA->Tail;                                 \
+            SegArr_GN->Size = 0;                                                \
+            SegArr_GN->Capacity = SegArr_GCap;                                  \
+            if (SegArr_GSpare) SegArr_GSpare->Prev = SegArr_GN;                 \
+            if (SegArr_GSA->Tail)                                               \
+                SegArr_GSA->Tail->Next = SegArr_GN;                             \
+            else                                                                \
+                SegArr_GSA->Head = SegArr_GN;                                   \
+        }                                                                       \
         SegArr_GSA->Tail = SegArr_GN;                                           \
     } while (0)
 
@@ -121,6 +131,23 @@
             SegArr_N = SegArr_N->Next;                                   \
         }                                                                \
         (Out) = &SegArr_N->Items[SegArr_I];                              \
+    } while (0)
+
+#define SegmentedArrayDeleteSwap(SA, Index)                              \
+    do {                                                                 \
+        __typeof__(SA) SegArr_SA = (SA);                                 \
+        u32 SegArr_I = (Index);                                          \
+        assert(SegArr_I < SegArr_SA->Size && "Index out of bounds");     \
+        __typeof__(SegArr_SA->Head) SegArr_N = SegArr_SA->Head;          \
+        while (SegArr_I >= SegArr_N->Size) {                             \
+            SegArr_I -= SegArr_N->Size;                                  \
+            SegArr_N = SegArr_N->Next;                                   \
+        }                                                                \
+        __typeof__(SegArr_SA->Head) SegArr_T = SegArr_SA->Tail;          \
+        SegArr_N->Items[SegArr_I] = SegArr_T->Items[--SegArr_T->Size];   \
+        --SegArr_SA->Size;                                               \
+        if (!SegArr_T->Size && SegArr_T->Prev)                           \
+            SegArr_SA->Tail = SegArr_T->Prev;                            \
     } while (0)
 
 #define SegmentedArrayForEach(SA, It)                                          \
