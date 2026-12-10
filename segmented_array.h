@@ -10,6 +10,8 @@
 // void SegmentedArrayPushArray(segmented_array *SA, arena *A, array *Arr)
 // void SegmentedArrayAt(segmented_array *SA, u32 Index, element *Out)
 // void SegmentedArrayDeleteSwap(segmented_array *SA, u32 Index)
+// void SegmentedArrayPop(segmented_array *SA)
+// void SegmentedArrayPopN(segmented_array *SA, u32 Count)
 //      SegmentedArrayForEach(segmented_array *SA, It)          It: element *
 // void SegmentedArrayFlatten(segmented_array *SA, arena *A, array *Out)
 
@@ -149,6 +151,25 @@
         if (!SegArr_T->Size && SegArr_T->Prev)                           \
             SegArr_SA->Tail = SegArr_T->Prev;                            \
     } while (0)
+
+#define SegmentedArrayPopN(SA, Count)                                    \
+    do {                                                                 \
+        __typeof__(SA) SegArr_SA = (SA);                                 \
+        u32 SegArr_Left = (Count);                                       \
+        assert(SegArr_Left <= SegArr_SA->Size && "Pop past start");     \
+        SegArr_SA->Size -= SegArr_Left;                                  \
+        while (SegArr_Left) {                                            \
+            __typeof__(SegArr_SA->Head) SegArr_T = SegArr_SA->Tail;      \
+            u32 SegArr_Take =                                            \
+                SegArr_Left < SegArr_T->Size ? SegArr_Left : SegArr_T->Size; \
+            SegArr_T->Size -= SegArr_Take;                               \
+            SegArr_Left -= SegArr_Take;                                  \
+            if (!SegArr_T->Size && SegArr_T->Prev)                       \
+                SegArr_SA->Tail = SegArr_T->Prev;                        \
+        }                                                                \
+    } while (0)
+
+#define SegmentedArrayPop(SA) SegmentedArrayPopN(SA, 1)
 
 #define SegmentedArrayForEach(SA, It)                                          \
     for (__typeof__((SA)->Head) It##_Node = (SA)->Head; It##_Node;              \

@@ -10,6 +10,8 @@
 // void        StringBuilderAppendView(string_builder *SB, arena *A, string_view View)
 // void        StringBuilderAppendF(string_builder *SB, arena *A, const char *Fmt, ...)
 // void        StringBuilderAppendFV(string_builder *SB, arena *A, const char *Fmt, va_list Args)
+// void        StringBuilderPop(string_builder *SB)
+// void        StringBuilderPopN(string_builder *SB, u32 Count)
 // string_view StringBuilderToView(string_builder *SB, arena *A)
 // u8         *StringBuilderToCStr(string_builder *SB, arena *A)
 
@@ -35,6 +37,9 @@ void StringBuilderAppendF(string_builder *SB, arena *A, const char *Fmt, ...)
     __attribute__((format(printf, 3, 4)));
 void StringBuilderAppendFV(string_builder *SB, arena *A, const char *Fmt, va_list Args)
     __attribute__((format(printf, 3, 0)));
+
+void StringBuilderPop(string_builder *SB);
+void StringBuilderPopN(string_builder *SB, u32 Count);
 
 string_view StringBuilderToView(string_builder *SB, arena *A);
 u8 *StringBuilderToCStr(string_builder *SB, arena *A);
@@ -103,7 +108,16 @@ void StringBuilderAppendFV(string_builder *SB, arena *A, const char *Fmt, va_lis
         memmove(Next->Items, Next->Items + Room, Len - Room);
     }
     Next->Size = Len - Room;
+    if (!Next->Size && Tail) SB->Tail = Tail;
     SB->Size += Len;
+}
+
+void StringBuilderPop(string_builder *SB) {
+    SegmentedArrayPop(SB);
+}
+
+void StringBuilderPopN(string_builder *SB, u32 Count) {
+    SegmentedArrayPopN(SB, Count);
 }
 
 string_view StringBuilderToView(string_builder *SB, arena *A) {
