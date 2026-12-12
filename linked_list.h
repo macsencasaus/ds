@@ -4,6 +4,7 @@
 // void  LinkedListInit(list *L, arena *A)
 // node *LinkedListFirst(list *L)
 // node *LinkedListLast(list *L)
+// node *LinkedListEnd(list *L)
 // void  LinkedListInsertAfter(list *L, arena *A, node *Node, element Val)
 // void  LinkedListInsertBefore(list *L, arena *A, node *Node, element Val)
 // void  LinkedListPushFront(list *L, arena *A, element Val)
@@ -48,6 +49,8 @@
 #define LinkedListFirst(L) ((L)->Sentinel->Next)
 
 #define LinkedListLast(L) ((L)->Sentinel->Prev)
+
+#define LinkedListEnd(L) ((L)->Sentinel)
 
 #define LinkedListInsertAfter(L, A, Node, Val)            \
     do {                                                  \
