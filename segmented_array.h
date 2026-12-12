@@ -195,3 +195,86 @@
     } while (0)
 
 #endif  // SEGMENTED_ARRAY_H
+
+#if defined(SEGMENTED_ARRAY_TESTS) && !defined(SEGMENTED_ARRAY_TESTS_DONE)
+#define SEGMENTED_ARRAY_TESTS_DONE
+
+SegmentedArrayDefine(int_seg_array, i32);
+
+UTEST(segmented_array, init) {
+    int_seg_array SegArray;
+    SegmentedArrayInit(&SegArray);
+    ASSERT_EQ(SegArray.Size, 0);
+}
+
+UTEST(segmented_array, push_iterate_pop) {
+    arena *A = ArenaInit();
+    int_seg_array SA;
+    SegmentedArrayInit(&SA);
+    u32 Size = 1000;
+    ForI(Size) SegmentedArrayPush(&SA, A, (i32)I);
+    ForI(Size) { int *E; SegmentedArrayAt(&SA, I, E); ASSERT_EQ(*E, I); }
+    ASSERT_EQ(SA.Size, Size);
+    i32 I = 0; SegmentedArrayForEach(&SA, E) ASSERT_EQ(*E, I++);
+    while (SA.Size) {
+        int *E; SegmentedArrayAt(&SA, SA.Size - 1, E); ASSERT_EQ(*E, SA.Size - 1);
+        SegmentedArrayPop(&SA);
+    }
+    ASSERT_EQ(SA.Size, 0);
+    ArenaRelease(A);
+}
+
+#ifndef ARRAY_TESTS
+#include "array.h"
+ArrayDefine(int_array, i32);
+#endif
+
+UTEST(segmented_array, push_n_pop_n) {
+    arena *A = ArenaInit();
+    int_seg_array SA;
+    SegmentedArrayInit(&SA);
+    i32 Elements[] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10};
+    i32 N = 100;
+    ForI(N) SegmentedArrayPushN(&SA, A, Elements, ARRAY_SIZE(Elements));
+    ASSERT_EQ(SA.Size, N * ARRAY_SIZE(Elements));
+    int_array Arr; ArrayInit(&Arr, A, ARRAY_SIZE(Elements));
+    ForI(ARRAY_SIZE(Elements)) *ArrayAt(&Arr, I) = Elements[I];
+    ForI(N) SegmentedArrayPushArray(&SA, A, &Arr);
+    ASSERT_EQ(SA.Size, 2 * N * ARRAY_SIZE(Elements));
+    i32 I = 0; SegmentedArrayForEach(&SA, E)
+        ASSERT_EQ(*E, Elements[I++ % ARRAY_SIZE(Elements)]);
+    ForI(2 * N) SegmentedArrayPopN(&SA, ARRAY_SIZE(Elements));
+    ASSERT_EQ(SA.Size, 0);
+    ArenaRelease(A);
+}
+
+UTEST(segmented_array, flatten) {
+    arena *A = ArenaInit();
+    int_seg_array SA;
+    SegmentedArrayInit(&SA);
+    i32 Size = 1000;
+    ForI(Size) SegmentedArrayPush(&SA, A, I);
+    int_array Flattened;
+    ArrayInit(&Flattened, A, SA.Size);
+    SegmentedArrayFlatten(&SA, A, &Flattened);
+    i32 I = 0; SegmentedArrayForEach(&SA, E)
+        ASSERT_EQ(*E, *ArrayAt(&Flattened, I++));
+    ArenaRelease(A);
+}
+
+UTEST(segmented_array, del_swap) {
+    arena *A = ArenaInit();
+    int_seg_array SA;
+    SegmentedArrayInit(&SA);
+    i32 Size = 1000;
+    ForI(Size) SegmentedArrayPush(&SA, A, I);
+    while (SA.Size > 1) {
+        SegmentedArrayDeleteSwap(&SA, 0);
+        int *E; SegmentedArrayAt(&SA, 0, E); 
+        ASSERT_EQ(*E, SA.Size);
+    }
+    ASSERT_EQ(SA.Size, 1);
+    ArenaRelease(A);
+}
+
+#endif
