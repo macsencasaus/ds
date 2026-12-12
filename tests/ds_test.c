@@ -9,4 +9,7 @@
 #define ARRAY_TESTS
 #include "../array.h"
 
+#define LINKED_LIST_TESTS
+#include "../linked_list.h"
+
 UTEST_MAIN();

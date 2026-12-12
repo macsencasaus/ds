@@ -117,3 +117,82 @@
     } while (0)
 
 #endif  // LINKED_LIST_H
+
+#if defined(LINKED_LIST_TESTS) && !defined(LINKED_LIST_TESTS_DONE)
+#define LINKED_LIST_TESTS_DONE
+
+LinkedListDefine(int_list, i32);
+
+UTEST(linked_list, init) {
+    arena *A = ArenaInit();
+    int_list L;
+    LinkedListInit(&L, A);
+    ASSERT_EQ(L.Sentinel->Next, L.Sentinel->Prev);
+    ASSERT_EQ(L.Size, 0u);
+    ArenaRelease(A);
+}
+
+UTEST(linked_list, push_back_iterate_and_pop) {
+    arena *A = ArenaInit();
+    int_list L;
+    LinkedListInit(&L, A);
+    i32 Size = 1000;
+    ForI(Size) LinkedListPushBack(&L, A, I);
+    ASSERT_EQ(L.Size, Size);
+    i32 I = 0; LinkedListForEach(&L, Node) ASSERT_EQ(Node->Value, I++);
+    LinkedListForEach(&L, Node) Node->Value = 0;
+    LinkedListForEach(&L, Node) ASSERT_EQ(Node->Value, 0);
+    while (L.Size) LinkedListRemove(&L, LinkedListFirst(&L));
+    ASSERT_EQ(L.Size, 0);
+    ArenaRelease(A);
+}
+
+UTEST(linked_list, push_front_iterate_and_pop) {
+    arena *A = ArenaInit();
+    int_list L;
+    LinkedListInit(&L, A);
+    i32 Size = 1000;
+    ForI(Size) LinkedListPushFront(&L, A, I);
+    ASSERT_EQ(L.Size, Size);
+    i32 I = Size; LinkedListForEach(&L, Node) ASSERT_EQ(Node->Value, --I);
+    while (L.Size) LinkedListRemove(&L, LinkedListLast(&L));
+    ASSERT_EQ(L.Size, 0);
+    ArenaRelease(A);
+}
+
+UTEST(linked_list, insert) {
+    arena *A = ArenaInit();
+    int_list L;
+    LinkedListInit(&L, A);
+    i32 Size = 1000;
+    int_list_node *Left = LinkedListFirst(&L),
+                  *Right = LinkedListEnd(&L);
+    ForI(Size / 2) {
+        LinkedListInsertAfter(&L, A, Left, I);
+        LinkedListInsertBefore(&L, A, Right, Size - I - 1);
+        Left = Left->Next;
+        Right = Right->Prev;
+    }
+    i32 I = 0; LinkedListForEach(&L, Node) ASSERT_EQ(Node->Value, I++);
+    ArenaRelease(A);
+}
+
+#ifndef ARRAY_TESTS
+#include "array.h"
+ArrayDefine(int_array, i32);
+#endif
+UTEST(linked_list, flatten) {
+    arena *A = ArenaInit();
+    int_list L;
+    LinkedListInit(&L, A);
+    i32 Size = 1000;
+    ForI(Size) LinkedListPushFront(&L, A, I);
+    int_array Flattened;
+    LinkedListFlatten(&L, A, &Flattened);
+    ASSERT_EQ(L.Size, Flattened.Size);
+    i32 I = 0; LinkedListForEach(&L, Node)
+        ASSERT_EQ(Node->Value, *ArrayAt(&Flattened, I++));
+    ArenaRelease(A);
+}
+
+#endif
