@@ -55,3 +55,62 @@ static inline u32 Array__CheckIndex(u32 Index, u32 Size) {
          It < (Arr)->Items + (Arr)->Size; ++It)
 
 #endif  // ARRAY_H
+
+#if defined(ARRAY_TESTS) && !defined(ARRAY_TESTS_DONE)
+#define ARRAY_TESTS_DONE
+
+ArrayDefine(int_array, i32);
+
+UTEST(array, init) {
+    arena *A = ArenaInit();
+    int_array Arr;
+    u32 Size = 100;
+    ArrayInit(&Arr, A, Size);
+    ASSERT_NE(Arr.Items, NULL);
+    ASSERT_EQ(Arr.Size, Size);
+    for (u32 I = 0; I < Size; ++I) {
+        ASSERT_EQ(ArrayAt(&Arr, I), Arr.Items + I);
+        ASSERT_EQ(*ArrayAt(&Arr, I), 0u);
+    }
+    ArenaRelease(A);
+}
+
+UTEST(array, at) {
+    arena *A = ArenaInit();
+    int_array Arr;
+    i32 Size = 100;
+    ArrayInit(&Arr, A, Size);
+    ForI(Size) *ArrayAt(&Arr, I) = I;
+    ForI(Size) ASSERT_EQ(*ArrayAt(&Arr, I), I);
+    ArenaRelease(A);
+}
+
+UTEST(array, slice) {
+    arena *A = ArenaInit();
+    int_array Arr;
+    u32 Size = 100;
+    ArrayInit(&Arr, A, Size);
+    ForI(Size) *ArrayAt(&Arr, I) = I;
+    int_array Left, Right;
+    u32 Split = Size / 2;
+    ArraySlice(&Arr, 0, Split, &Left);
+    ArraySlice(&Arr, Split, Arr.Size, &Right);
+    ASSERT_EQ(ArrayAt(&Left, 0), ArrayAt(&Arr, 0));
+    ASSERT_EQ(ArrayAt(&Right, 0), ArrayAt(&Arr, Split));
+    i32 I = 0;
+    ArrayForEach(&Left, Elem) ASSERT_EQ(*Elem, I++);
+    ArrayForEach(&Right, Elem) ASSERT_EQ(*Elem, I++);
+    ArenaRelease(A);
+}
+
+UTEST(array, foreach) {
+    arena *A = ArenaInit();
+    int_array Arr;
+    u32 Size = 100;
+    ArrayInit(&Arr, A, Size);
+    i32 I = 0; ArrayForEach(&Arr, Elem) *Elem = I++;
+    I = 0;     ArrayForEach(&Arr, Elem) ASSERT_EQ(*Elem, I++);
+    ArenaRelease(A);
+}
+
+#endif
