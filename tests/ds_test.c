@@ -16,4 +16,7 @@
 #define SEGMENTED_ARRAY_TESTS
 #include "../segmented_array.h"
 
+#define HASH_MAP_TESTS
+#include "../hash_map.h"
+
 UTEST_MAIN();
